@@ -351,7 +351,9 @@ def test_local_selection_shows_indirect_slurm_dependency(
         application = picker.query_one("#build-2")
         assert library.region.height == application.region.height == 1
         assert application.region.y == library.region.y + 1
-        await pilot.press("down", "space", "down", "space")
+        await pilot.press("down", "space")
+        assert picker.focused is application
+        await pilot.press("space")
         assert picker.focused is application
         blocker = picker.query_one("#blocker-2", Static)
         await wait_for(pilot, lambda: blocker.display)
@@ -362,6 +364,7 @@ def test_local_selection_shows_indirect_slurm_dependency(
         assert picker.query_one("#confirm").disabled
         assert picker.screen.styles.border_top == ("round", Color.parse("red"))
         await pilot.press("up", "up", "space")
+        assert picker.focused is library
         await wait_for(pilot, lambda: not picker.query_one("#confirm").disabled)
         assert picker.screen.styles.border_top == ("round", Color.parse("green"))
         await pilot.click("#confirm")

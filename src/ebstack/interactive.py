@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 from typing import ClassVar
 
 from textual import work
+from textual.actions import SkipAction
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
@@ -145,6 +146,7 @@ class BuildPicker(App[InstallSelection | None]):
     BINDINGS: ClassVar[list[Binding]] = [
         Binding("up", "move_choice(-1)", "Previous module", show=False, priority=True),
         Binding("down", "move_choice(1)", "Next module", show=False, priority=True),
+        Binding("space", "toggle_choice", "Toggle module", show=False, priority=True),
     ]
     CSS = """
     Screen { border: round yellow; }
@@ -290,6 +292,13 @@ class BuildPicker(App[InstallSelection | None]):
         else:
             index = 0 if step > 0 else len(choices) - 1
         choices[index].focus()
+
+    def action_toggle_choice(self) -> None:
+        focused = self.focused
+        if not isinstance(focused, Checkbox):
+            raise SkipAction()
+        focused.toggle()
+        self.action_move_choice(1)
 
     def update_selection(self) -> None:
         selected = self.selected_modules()
