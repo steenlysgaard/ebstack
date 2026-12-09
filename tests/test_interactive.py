@@ -119,7 +119,9 @@ def drive_picker(monkeypatch):
     from textual.app import App
 
     def drive(interact):
-        def run(picker):
+        def run(picker, *, inline=False):
+            assert inline
+
             async def session():
                 async with picker.run_test() as pilot:
                     await interact(picker, pilot)
@@ -341,10 +343,16 @@ def test_local_selection_shows_indirect_slurm_dependency(
 
     async def choose(picker, pilot):
         await wait_for(pilot, lambda: not picker.query_one("#confirm").disabled)
+        library = picker.query_one("#build-1")
+        application = picker.query_one("#build-2")
+        assert library.region.height == application.region.height == 1
+        assert application.region.y == library.region.y + 1
         await pilot.click("#build-1")
         await pilot.click("#build-2")
         blocker = picker.query_one("#blocker-2", Static)
         await wait_for(pilot, lambda: blocker.display)
+        assert blocker.region.y == application.region.y
+        assert application.region.height == blocker.region.height == 1
         assert "Compiler/1" in str(blocker.content)
         assert "Lib/1" not in str(blocker.content)
         assert picker.query_one("#confirm").disabled

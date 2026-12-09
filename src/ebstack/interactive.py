@@ -139,14 +139,30 @@ class GraphLoaded(Message):
 
 
 class BuildPicker(App[InstallSelection | None]):
+    INLINE_PADDING = 0
     CSS = """
-    #builds { height: 1fr; }
+    Screen:inline { border: none; height: auto; }
+    #builds { height: auto; max-height: 50vh; }
     #status { height: auto; }
     #actions { height: auto; }
-    Checkbox { width: 100%; }
-    Checkbox.pending { border: solid yellow; }
-    Checkbox.blocked { border: solid red; }
-    .blocker { height: auto; color: red; }
+    .build-row { height: 1; }
+    .build-row Checkbox, .build-row Checkbox:focus {
+        width: 1fr;
+        height: 1;
+        border: none;
+        border-left: solid transparent;
+        padding: 0 1;
+    }
+    .build-row Checkbox.pending { border-left: solid yellow; }
+    .build-row Checkbox.blocked { border-left: solid red; }
+    .blocker {
+        width: auto;
+        max-width: 50%;
+        height: 1;
+        color: red;
+        text-wrap: nowrap;
+        text-overflow: ellipsis;
+    }
     """
 
     def __init__(
@@ -163,7 +179,7 @@ class BuildPicker(App[InstallSelection | None]):
 
     def pick(self) -> InstallSelection | None:
         try:
-            return self.run()
+            return self.run(inline=True)
         finally:
             self.planning_executor.shutdown(wait=False, cancel_futures=True)
 
@@ -211,17 +227,19 @@ class BuildPicker(App[InstallSelection | None]):
         self.builds = message.builds
         widgets = []
         for index, build in enumerate(self.builds):
-            widgets.extend(
-                (
+            widgets.append(
+                Horizontal(
                     Checkbox(
                         build.module,
                         value=build.module in self.local,
                         id=f"build-{index}",
                     ),
                     Static(id=f"blocker-{index}", classes="blocker", markup=False),
+                    classes="build-row",
                 )
             )
         await self.query_one("#builds", VerticalScroll).mount(*widgets)
+        self.query_one("#build-0", Checkbox).focus()
         self.update_selection()
         self.start_planning()
 
@@ -265,7 +283,10 @@ class BuildPicker(App[InstallSelection | None]):
             checkbox.set_class(checkbox.value and self.graph is None, "pending")
             checkbox.set_class(bool(missing), "blocked")
             blocker.display = bool(missing)
-            blocker.update("Blocked by Slurm: " + ", ".join(sorted(missing)))
+            if missing:
+                message = "Blocked by Slurm: " + ", ".join(sorted(missing))
+                blocker.update(message)
+                blocker.tooltip = message
             blocked |= bool(missing)
         self.query_one("#confirm", Button).disabled = self.graph is None or blocked
         if self.graph is not None:
