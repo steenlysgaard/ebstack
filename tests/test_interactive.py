@@ -260,12 +260,12 @@ def test_pending_graph_allows_edits_and_retry_preserves_them(
         assert picker.query_one("#confirm").disabled
 
         gate.write_text("ok")
-        await pilot.click("#retry")
+        await pilot.press("r")
         await wait_for(pilot, lambda: not picker.query_one("#confirm").disabled)
         assert library.value
         assert not library.has_class("pending")
         assert picker.screen.styles.border_top == ("round", Color.parse("green"))
-        await pilot.click("#cancel")
+        await pilot.press("escape")
 
     drive_picker(choose)
     result = invoke()
@@ -288,7 +288,7 @@ def test_picker_opens_while_the_initial_dry_run_is_running(
         assert not picker.query(Checkbox)
         gate.touch()
         await wait_for(pilot, lambda: len(picker.query(Checkbox)) == 2)
-        await pilot.click("#cancel")
+        await pilot.press("c")
 
     drive_picker(preview)
     result = invoke()
@@ -363,11 +363,13 @@ def test_local_selection_shows_indirect_slurm_dependency(
         assert "Lib/1" not in str(blocker.content)
         assert picker.query_one("#confirm").disabled
         assert picker.screen.styles.border_top == ("round", Color.parse("red"))
+        await pilot.press("enter")
+        assert picker.return_value is None
         await pilot.press("up", "up", "space")
         assert picker.focused is library
         await wait_for(pilot, lambda: not picker.query_one("#confirm").disabled)
         assert picker.screen.styles.border_top == ("round", Color.parse("green"))
-        await pilot.click("#confirm")
+        await pilot.press("enter")
 
     drive_picker(choose)
     result = invoke()

@@ -147,6 +147,13 @@ class BuildPicker(App[InstallSelection | None]):
         Binding("up", "move_choice(-1)", "Previous module", show=False, priority=True),
         Binding("down", "move_choice(1)", "Next module", show=False, priority=True),
         Binding("space", "toggle_choice", "Toggle module", show=False, priority=True),
+        Binding(
+            "enter", "press_button('confirm')", "Confirm", show=False, priority=True
+        ),
+        Binding("r", "press_button('retry')", "Retry", show=False, priority=True),
+        Binding(
+            "c,escape", "press_button('cancel')", "Cancel", show=False, priority=True
+        ),
     ]
     CSS = """
     Screen { border: round yellow; }
@@ -202,9 +209,11 @@ class BuildPicker(App[InstallSelection | None]):
         yield VerticalScroll(id="builds")
         yield Static("Checking for missing builds…", id="status", markup=False)
         with Horizontal(id="actions"):
-            yield Button("Confirm", id="confirm", variant="primary", disabled=True)
-            yield Button("Retry", id="retry", disabled=True)
-            yield Button("Cancel", id="cancel")
+            yield Button(
+                "Confirm (Enter)", id="confirm", variant="primary", disabled=True
+            )
+            yield Button("Retry (R)", id="retry", disabled=True)
+            yield Button("Cancel (C/Esc)", id="cancel")
 
     def on_mount(self) -> None:
         self.plan()
@@ -299,6 +308,9 @@ class BuildPicker(App[InstallSelection | None]):
             raise SkipAction()
         focused.toggle()
         self.action_move_choice(1)
+
+    def action_press_button(self, button_id: str) -> None:
+        self.query_one(f"#{button_id}", Button).press()
 
     def update_selection(self) -> None:
         selected = self.selected_modules()
