@@ -9,9 +9,11 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import ClassVar
 
 from textual import work
 from textual.app import App, ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
 from textual.message import Message
 from textual.widgets import Button, Checkbox, Static
@@ -140,8 +142,15 @@ class GraphLoaded(Message):
 
 class BuildPicker(App[InstallSelection | None]):
     INLINE_PADDING = 0
+    BINDINGS: ClassVar[list[Binding]] = [
+        Binding("up", "move_choice(-1)", "Previous module", show=False, priority=True),
+        Binding("down", "move_choice(1)", "Next module", show=False, priority=True),
+    ]
     CSS = """
-    Screen:inline { border: none; height: auto; }
+    Screen { border: round yellow; }
+    Screen:inline { height: auto; }
+    Screen.plan-ready { border: round green; }
+    Screen.plan-blocked { border: round red; }
     #builds { height: auto; max-height: 50vh; }
     #status { height: auto; }
     #actions { height: auto; }
@@ -271,6 +280,17 @@ class BuildPicker(App[InstallSelection | None]):
     def on_checkbox_changed(self) -> None:
         self.update_selection()
 
+    def action_move_choice(self, step: int) -> None:
+        choices = list(self.query("#builds Checkbox").results(Checkbox))
+        if not choices:
+            return
+        focused = self.focused
+        if isinstance(focused, Checkbox) and focused in choices:
+            index = max(0, min(len(choices) - 1, choices.index(focused) + step))
+        else:
+            index = 0 if step > 0 else len(choices) - 1
+        choices[index].focus()
+
     def update_selection(self) -> None:
         selected = self.selected_modules()
         blocked = False
@@ -289,6 +309,8 @@ class BuildPicker(App[InstallSelection | None]):
                 blocker.tooltip = message
             blocked |= bool(missing)
         self.query_one("#confirm", Button).disabled = self.graph is None or blocked
+        self.screen.set_class(blocked, "plan-blocked")
+        self.screen.set_class(self.graph is not None and not blocked, "plan-ready")
         if self.graph is not None:
             self.query_one("#status", Static).update(
                 f"{len(selected)} local, {len(self.builds) - len(selected)} to Slurm"

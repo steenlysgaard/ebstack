@@ -172,9 +172,9 @@ for modules it is about to install. If a lock is found, it prints a warning and
 exits without submitting jobs.
 
 To build small dependencies locally and submit the rest to Slurm, run
-`ebstack install --interactive` in a terminal. The inline picker shows
-the hostname where local builds will run. Check the modules you want
-to build locally. Unchecked modules go to Slurm.
+`ebstack install --interactive` in a terminal. The inline picker shows the
+hostname where local builds will run. Use Up and Down to move between modules,
+and Space to toggle a local build. Unchecked modules go to Slurm.
 
 The picker checks dependencies in the background. Confirmation becomes
 available once validation succeeds and you resolve any conflicts.

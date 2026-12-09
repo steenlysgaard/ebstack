@@ -238,6 +238,7 @@ def test_retry_restores_confirmed_choices_after_local_failure(
 def test_pending_graph_allows_edits_and_retry_preserves_them(
     cluster, drive_picker, monkeypatch, tmp_path
 ):
+    from textual.color import Color
     from textual.widgets import Checkbox
 
     invoke, commands = cluster
@@ -251,6 +252,7 @@ def test_pending_graph_allows_edits_and_retry_preserves_them(
         library.focus()
         await pilot.press("space")
         await wait_for(pilot, lambda: library.has_class("pending"))
+        assert picker.screen.styles.border_top == ("round", Color.parse("yellow"))
         assert picker.query_one("#confirm").disabled
         gate.write_text("fail")
         await wait_for(pilot, lambda: not picker.query_one("#retry").disabled)
@@ -262,6 +264,7 @@ def test_pending_graph_allows_edits_and_retry_preserves_them(
         await wait_for(pilot, lambda: not picker.query_one("#confirm").disabled)
         assert library.value
         assert not library.has_class("pending")
+        assert picker.screen.styles.border_top == ("round", Color.parse("green"))
         await pilot.click("#cancel")
 
     drive_picker(choose)
@@ -336,6 +339,7 @@ def test_interactive_rejects_rebuild_options(cluster):
 def test_local_selection_shows_indirect_slurm_dependency(
     cluster, drive_picker, monkeypatch
 ):
+    from textual.color import Color
     from textual.widgets import Static
 
     invoke, commands = cluster
@@ -347,8 +351,8 @@ def test_local_selection_shows_indirect_slurm_dependency(
         application = picker.query_one("#build-2")
         assert library.region.height == application.region.height == 1
         assert application.region.y == library.region.y + 1
-        await pilot.click("#build-1")
-        await pilot.click("#build-2")
+        await pilot.press("down", "space", "down", "space")
+        assert picker.focused is application
         blocker = picker.query_one("#blocker-2", Static)
         await wait_for(pilot, lambda: blocker.display)
         assert blocker.region.y == application.region.y
@@ -356,8 +360,10 @@ def test_local_selection_shows_indirect_slurm_dependency(
         assert "Compiler/1" in str(blocker.content)
         assert "Lib/1" not in str(blocker.content)
         assert picker.query_one("#confirm").disabled
-        await pilot.click("#build-0")
+        assert picker.screen.styles.border_top == ("round", Color.parse("red"))
+        await pilot.press("up", "up", "space")
         await wait_for(pilot, lambda: not picker.query_one("#confirm").disabled)
+        assert picker.screen.styles.border_top == ("round", Color.parse("green"))
         await pilot.click("#confirm")
 
     drive_picker(choose)
