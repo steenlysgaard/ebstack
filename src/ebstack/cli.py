@@ -4,7 +4,7 @@ import datetime as dt
 import os
 import re
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import wraps
 from pathlib import Path
 from typing import Annotated
@@ -21,6 +21,7 @@ from .easybuild import (
     fetch_command,
     install_command,
     local_command,
+    modules_from_missing_lines,
     run_command,
 )
 from .errors import EbstackError
@@ -503,17 +504,6 @@ def easybuild_locks_present(settings: EasyBuildLockSettings) -> bool:
     return settings.locks_dir.exists() and any(settings.locks_dir.glob("*.lock"))
 
 
-def modules_from_missing_lines(lines: tuple[str, ...]) -> tuple[str, ...]:
-    modules: list[str] = []
-    for line in lines:
-        if " (module: " not in line:
-            continue
-        module = line.split(" (module: ", 1)[1].rstrip(")")
-        if module:
-            modules.append(module)
-    return tuple(modules)
-
-
 def print_lock_warning(lock_paths: tuple[Path, ...]) -> None:
     if not lock_paths:
         return
@@ -583,6 +573,45 @@ def handle_errors(func):
             raise typer.Exit(1) from err
 
     return wrapper
+
+
+def install_interactively(stack: ResolvedStack) -> None:
+    from .interactive import BuildChoices, BuildPicker
+
+    options = (*stack.options, *stack.cli_easybuild_options)
+    if any(
+        option.split("=", 1)[0] in {"--force", "-f", "--rebuild"} for option in options
+    ):
+        raise EbstackError(
+            "Interactive install does not support forced builds or rebuilds"
+        )
+    choices = BuildChoices(stack)
+    selection = BuildPicker(stack, choices.load()).pick()
+    if selection is None:
+        return
+    builds, selected = selection.builds, selection.local
+    if not builds:
+        console.print(
+            "All selected easyconfigs and dependencies are already installed."
+        )
+        return
+    modules = tuple(build.module for build in builds)
+    choices.save(modules, selected)
+    local_paths = tuple(
+        build.easyconfig for build in builds if build.module in selected
+    )
+    if local_paths:
+        check_install_locks(stack, modules)
+        status = run_command(local_command(replace(stack, easyconfigs=local_paths)))
+        if status:
+            exit_with_status(status)
+
+    remaining = tuple(build for build in builds if build.module not in selected)
+    if remaining:
+        check_install_locks(stack, tuple(build.module for build in remaining))
+        submit_install(
+            replace(stack, easyconfigs=tuple(build.easyconfig for build in remaining))
+        )
 
 
 @app.command("show-config")
@@ -788,6 +817,9 @@ def install(
     eb_option: EbOption = None,
     job_cores: JobCoresOption = None,
     job_max_walltime: JobWalltimeOption = None,
+    interactive: Annotated[
+        bool, typer.Option("--interactive", help="Choose local and Slurm builds.")
+    ] = False,
 ) -> None:
     args = common_args(
         only,
@@ -805,18 +837,30 @@ def install(
         job_max_walltime,
     )
     stack = resolve_for_command(ctx, args, materialize_prs=True)
-    err_console.print("Checking for existing EasyBuild locks...")
-    lock_settings = lock_settings_from_stack(stack)
-    if easybuild_locks_present(lock_settings):
-        _, missing_lines = collect_missing(stack)
-        lock_paths = existing_lock_paths(
-            modules_from_missing_lines(missing_lines),
-            lock_settings,
-        )
-        if lock_paths:
-            print_lock_warning(lock_paths)
-            raise typer.Exit(1)
+    if interactive:
+        install_interactively(stack)
+        return
+    check_install_locks(stack)
+    submit_install(stack)
 
+
+def check_install_locks(
+    stack: ResolvedStack, modules: tuple[str, ...] | None = None
+) -> None:
+    err_console.print("Checking for existing EasyBuild locks...")
+    settings = lock_settings_from_stack(stack)
+    if not easybuild_locks_present(settings):
+        return
+    if modules is None:
+        _, missing_lines = collect_missing(stack)
+        modules = modules_from_missing_lines(missing_lines)
+    lock_paths = existing_lock_paths(modules, settings)
+    if lock_paths:
+        print_lock_warning(lock_paths)
+        raise typer.Exit(1)
+
+
+def submit_install(stack: ResolvedStack) -> None:
     selected_job_log_dir = job_log_dir(stack)
     selected_job_log_dir.mkdir(parents=True, exist_ok=True)
     exit_with_status(

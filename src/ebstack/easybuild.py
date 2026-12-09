@@ -116,3 +116,14 @@ def collect_missing(stack: ResolvedStack) -> tuple[tuple[str, ...], tuple[str, .
             missing_lines.append(line)
 
     return tuple(missing_paths), tuple(missing_lines)
+
+
+def modules_from_missing_lines(lines: tuple[str, ...]) -> tuple[str, ...]:
+    modules: list[str] = []
+    for line in lines:
+        if " (module: " not in line:
+            continue
+        module = line.split(" (module: ", 1)[1].rstrip(")")
+        if module:
+            modules.append(module)
+    return tuple(modules)

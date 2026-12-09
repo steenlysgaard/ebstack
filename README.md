@@ -171,6 +171,17 @@ Before submitting jobs, `install` checks whether EasyBuild locks already exist
 for modules it is about to install. If a lock is found, it prints a warning and
 exits without submitting jobs.
 
+To build small dependencies locally and submit the rest to Slurm, run
+`ebstack install --interactive` in a terminal. The picker shows missing builds
+and the hostname where local builds will run. Check the modules you want to
+build locally. Unchecked modules go to Slurm.
+
+The picker checks dependencies in the background. Confirmation becomes
+available once validation succeeds and you resolve any conflicts.
+
+Confirm once to save your choices, build locally, and submit the remaining
+modules automatically. A local build failure stops the run before submission.
+
 ### 6. Check The Logs
 
 ```bash
@@ -346,12 +357,17 @@ ebstack install [OPTIONS]
 
 Submits the selected EasyBuild stack as Slurm jobs.
 
+With `--interactive`, choose which missing modules to build locally before
+submitting the rest. Interactive mode reports an error for explicit forced
+builds and rebuilds.
+
 Before submission, this command checks for existing EasyBuild locks for modules
 that EasyBuild reports as missing. If any are found, it warns and exits without
 submitting jobs.
 
 Options:
 
+- `--interactive`
 - `--only LAYERS`
 - `--partition TEXT`
 - `--gres TEXT`
