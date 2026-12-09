@@ -106,7 +106,7 @@ export EBSTACK_CONFIG=./ebstack.yaml
 export CPU_ARCH=zen4_gpu_el9
 ```
 
-The modules in `common` are included on every selected stack.
+By default, every stack includes the modules in `common`.
 
 ### 2. Inspect The Resolved Stack
 
@@ -123,12 +123,13 @@ Use `--only` to inspect a subset:
 ```bash
 ebstack show-config --only amd
 ebstack show-config --only gpu
+ebstack show-config --only gpu,common
 ```
 
-`--only` accepts `intel`, `amd`, or `gpu`. For example, `--only intel`
-selects the `common` and `intel` layers. Without `--only`, `ebstack` selects
-`common` plus the CPU vendor layer, and also `gpu` when the architecture is a
-GPU stack.
+`--only` selects the named layers in the order listed. Include `common`
+explicitly to use its easyconfigs and options. When you omit `--only`,
+`ebstack` selects `common`, the CPU vendor layer, and `gpu` for a GPU stack.
+EasyBuild still resolves dependencies of the selected easyconfigs.
 
 ### 3. Run An EasyBuild Dry Run
 
@@ -298,7 +299,7 @@ for a Slurm install.
 Options:
 
 - `--materialize-prs`: fetch EasyBuild PR overlays before printing.
-- `--only intel|amd|gpu`: restrict selection to `common` plus one specific layer.
+- `--only LAYERS`: select a comma-separated list from `common`, `intel`, `amd`, and `gpu`.
 - `--partition TEXT`: override Slurm partition.
 - `--gres TEXT`: override Slurm GRES.
 - `--account TEXT`: override Slurm account.
@@ -315,7 +316,7 @@ Options:
 ### `dry-run`
 
 ```bash
-ebstack dry-run [--only intel|amd|gpu] [--no NAME] [--eb-option TEXT]
+ebstack dry-run [--only LAYERS] [--no NAME] [--eb-option TEXT]
 ```
 
 Runs the resolved EasyBuild command with `--dry-run`.
@@ -323,7 +324,7 @@ Runs the resolved EasyBuild command with `--dry-run`.
 ### `missing`
 
 ```bash
-ebstack missing [--only intel|amd|gpu] [--no NAME] [--eb-option TEXT]
+ebstack missing [--only LAYERS] [--no NAME] [--eb-option TEXT]
 ```
 
 Runs a module-aware EasyBuild dry run and prints missing entries.
@@ -331,7 +332,7 @@ Runs a module-aware EasyBuild dry run and prints missing entries.
 ### `fetch-sources`
 
 ```bash
-ebstack fetch-sources [--only intel|amd|gpu] [--no NAME] [--eb-option TEXT]
+ebstack fetch-sources [--only LAYERS] [--no NAME] [--eb-option TEXT]
 ```
 
 Finds missing easyconfigs and dependencies, then fetches their sources with
@@ -351,7 +352,7 @@ submitting jobs.
 
 Options:
 
-- `--only intel|amd|gpu`
+- `--only LAYERS`
 - `--partition TEXT`
 - `--gres TEXT`
 - `--account TEXT`
@@ -368,7 +369,7 @@ Options:
 ### `local`
 
 ```bash
-ebstack local [--only intel|amd|gpu] [--no NAME] [--eb-option TEXT]
+ebstack local [--only LAYERS] [--no NAME] [--eb-option TEXT]
 ```
 
 Runs the selected EasyBuild command locally, without Slurm job submission.
@@ -544,8 +545,9 @@ Layer selection:
 - Intel GPU stack: `common`, `intel`, `gpu`
 - AMD GPU stack: `common`, `amd`, `gpu`
 
-`--only intel`, `--only amd`, or `--only gpu` restricts the selected layers for
-commands that support it.
+Use `--only gpu,common` to select both layers on a GPU stack, or
+`--only common` to select just the shared layer. CPU vendor and GPU layers
+must match the selected architecture.
 
 ### EasyBuild PR Overlays
 

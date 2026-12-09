@@ -7,6 +7,7 @@ from .errors import EbstackError
 from .models import (
     JOB_KEY_TARGETS,
     VALID_JOB_KEYS,
+    VALID_LAYERS,
     Architecture,
     ResolvedStack,
     StackConfig,
@@ -179,26 +180,23 @@ def resolve_stack(
 
 
 def select_layers(architecture: Architecture, only: str | None) -> list[str]:
-    if only is not None and only not in {"amd", "gpu", "intel"}:
-        raise EbstackError("--only expects one of: amd, gpu, intel")
-
-    if only == "intel":
-        if architecture.cpu_vendor != "intel":
-            raise EbstackError("--only intel requires an Intel CPU_ARCH")
-        return ["common", "intel"]
-    if only == "amd":
-        if architecture.cpu_vendor != "amd":
-            raise EbstackError("--only amd requires an AMD CPU_ARCH")
-        return ["common", "amd"]
-    if only == "gpu":
-        if architecture.stack != "gpu":
-            raise EbstackError("--only gpu requires a GPU CPU_ARCH")
-        return ["common", "gpu"]
-
     layers = ["common", architecture.cpu_vendor]
     if architecture.stack == "gpu":
         layers.append("gpu")
-    return layers
+    if only is None:
+        return layers
+
+    selected = list(dict.fromkeys(name.strip() for name in only.split(",")))
+    for name in selected:
+        if name not in VALID_LAYERS:
+            raise EbstackError(
+                "--only expects comma-separated layers: common, intel, amd, gpu"
+            )
+        if name not in layers:
+            raise EbstackError(
+                f"--only layer '{name}' is incompatible with CPU_ARCH '{architecture.name}'"
+            )
+    return selected
 
 
 def extract_from_pr_options(options: list[str]) -> tuple[list[str], list[str]]:

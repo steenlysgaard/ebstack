@@ -1,5 +1,7 @@
 from pathlib import Path
+from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 from ebstack.cli import (
@@ -44,6 +46,46 @@ def test_config_is_required_without_env_var() -> None:
     assert result.exit_code == 2
     assert "Missing option '--config'" in result.output
     assert "EBSTACK_CONFIG" in result.output
+
+
+@pytest.mark.parametrize(
+    ("options", "easyconfigs"),
+    [
+        ([], ["Common.eb", "AMD.eb", "GPU.eb"]),
+        (["--only", "gpu"], ["GPU.eb"]),
+        (["--only", "gpu,common"], ["GPU.eb", "Common.eb"]),
+        (["--only", "common"], ["Common.eb"]),
+    ],
+)
+def test_dry_run_selects_requested_layers(tmp_path, options, easyconfigs) -> None:
+    config_path = tmp_path / "ebstack.yaml"
+    config_path.write_text(
+        """
+architectures:
+  demo:
+    cpu_vendor: amd
+    stack: gpu
+    cuda_compute_capabilities: ["9.0"]
+layers:
+  common:
+    easyconfigs: [Common.eb]
+  amd:
+    easyconfigs: [AMD.eb]
+  gpu:
+    easyconfigs: [GPU.eb]
+""",
+        encoding="utf-8",
+    )
+    with patch("ebstack.cli.run_command", return_value=0) as run_command:
+        result = CliRunner().invoke(
+            app,
+            ["--config", str(config_path), "dry-run", *options],
+            env={"CPU_ARCH": "demo"},
+        )
+
+    assert result.exit_code == 0, result.output
+    command = run_command.call_args.args[0]
+    assert [argument for argument in command if argument.endswith(".eb")] == easyconfigs
 
 
 def test_parse_since_epoch_accepts_documented_absolute_formats() -> None:

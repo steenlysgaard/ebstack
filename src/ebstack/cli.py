@@ -48,7 +48,9 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 
 OnlyOption = Annotated[
     str | None,
-    typer.Option("--only", help="Restrict run to common plus one of: amd, gpu, intel."),
+    typer.Option(
+        "--only", help="Select comma-separated layers: common, intel, amd, gpu."
+    ),
 ]
 PartitionOption = Annotated[
     str | None, typer.Option("--partition", help="Slurm partition.")
