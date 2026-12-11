@@ -289,9 +289,20 @@ def test_include_easyblocks_from_pr_options_are_materialized(tmp_path) -> None:
             "common": Layer(
                 name="common",
                 easyconfigs=("LAMMPS-7Aug2019-foss-2019b.eb",),
-                options=("--include-easyblocks-from-pr=1964,1965",),
+                options=(
+                    "--from-pr=1965",
+                    "--include-easyblocks-from-pr=1965,1964",
+                ),
             ),
-            "amd": Layer(name="amd", easyconfigs=(), options=()),
+            "amd": Layer(
+                name="amd",
+                easyconfigs=(),
+                options=(
+                    "--from-pr=1964",
+                    "--from-pr=1965",
+                    "--include-easyblocks-from-pr=1965,1963,1963",
+                ),
+            ),
             "intel": Layer(name="intel", easyconfigs=(), options=()),
             "gpu": Layer(name="gpu", easyconfigs=(), options=()),
         },
@@ -308,7 +319,8 @@ def test_include_easyblocks_from_pr_options_are_materialized(tmp_path) -> None:
         easyblock_overlays=(overlay,),
     )
 
-    assert unresolved.easyblock_prs == ("1964", "1965")
+    assert unresolved.easyconfig_prs == ("1965", "1964")
+    assert unresolved.easyblock_prs == ("1965", "1964", "1963")
     assert unresolved.options == ()
     assert resolved.options == (
         "--include-easyblocks=" + str(overlay / "[a-z]" / "*.py"),
