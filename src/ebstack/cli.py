@@ -777,7 +777,14 @@ def check_logs(
         if status == "SUCCESS" and not show_success:
             continue
 
-        console.print(f" * [{status}] {log_arch} {module} ({path})", soft_wrap=True)
+        modified = (
+            dt.datetime.fromtimestamp(path.stat().st_mtime, tz=dt.UTC)
+            .astimezone()
+            .isoformat(timespec="seconds")
+        )
+        console.print(
+            f" * [{status}] {log_arch} {module} {modified} ({path})", soft_wrap=True
+        )
         printed_count += 1
 
     if printed_count == 0:

@@ -1,3 +1,5 @@
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -369,8 +371,8 @@ def test_check_logs_reports_failed_and_unknown_logs(tmp_path) -> None:
 
     assert result.exit_code == 1
     assert "Logs checked: 3" in result.output
-    assert " * [FAILED] skylake_el9 hdf5-1.14 (" in result.output
-    assert " * [UNKNOWN] skylake_el9 openmpi (" in result.output
+    assert " * [FAILED] skylake_el9 hdf5-1.14 " in result.output
+    assert " * [UNKNOWN] skylake_el9 openmpi " in result.output
     assert " * [SUCCESS]" not in result.output
     assert "Totals: 1 failed, 1 succeeded, 1 unknown" in result.output
 
@@ -379,9 +381,11 @@ def test_check_logs_can_show_successful_logs(tmp_path) -> None:
     config_path = write_config(tmp_path)
     log_dir = tmp_path / "logs" / "skylake_el9"
     log_dir.mkdir(parents=True)
-    (log_dir / "zlib-1.3-123.out").write_text(
-        "* [SUCCESS] zlib-1.3\n", encoding="utf-8"
-    )
+    log_path = log_dir / "zlib-1.3-123.out"
+    log_path.write_text("* [SUCCESS] zlib-1.3\n", encoding="utf-8")
+    modified = datetime(2026, 12, 14, 10, 30, 45, tzinfo=UTC)
+    mtime = modified.timestamp()
+    os.utime(log_path, (mtime - 60, mtime))
 
     result = CliRunner().invoke(
         app,
@@ -397,5 +401,8 @@ def test_check_logs_can_show_successful_logs(tmp_path) -> None:
 
     assert result.exit_code == 0
     assert "CPU_ARCH:     skylake_el9" in result.output
-    assert " * [SUCCESS] skylake_el9 zlib-1.3 (" in result.output
+    timestamp = modified.astimezone().isoformat()
+    assert (
+        f" * [SUCCESS] skylake_el9 zlib-1.3 {timestamp} ({log_path})" in result.output
+    )
     assert "Totals: 0 failed, 1 succeeded, 0 unknown" in result.output
