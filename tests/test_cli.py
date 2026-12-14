@@ -401,7 +401,7 @@ def test_check_logs_can_show_successful_logs(tmp_path) -> None:
 
     assert result.exit_code == 0
     assert "CPU_ARCH:     skylake_el9" in result.output
-    timestamp = modified.astimezone().isoformat()
+    timestamp = modified.astimezone().strftime("%Y-%m-%d %H:%M:%S")
     assert (
         f" * [SUCCESS] skylake_el9 zlib-1.3 {timestamp} ({log_path})" in result.output
     )

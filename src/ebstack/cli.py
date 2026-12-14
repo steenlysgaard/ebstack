@@ -780,7 +780,7 @@ def check_logs(
         modified = (
             dt.datetime.fromtimestamp(path.stat().st_mtime, tz=dt.UTC)
             .astimezone()
-            .isoformat(timespec="seconds")
+            .strftime("%Y-%m-%d %H:%M:%S")
         )
         console.print(
             f" * [{status}] {log_arch} {module} {modified} ({path})", soft_wrap=True
