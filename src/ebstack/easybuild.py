@@ -105,16 +105,23 @@ def collect_missing(stack: ResolvedStack) -> tuple[tuple[str, ...], tuple[str, .
 
     missing_paths: list[str] = []
     missing_lines: list[str] = []
+    recognized_plan = False
     for line in completed.stdout.splitlines():
-        if not line.startswith(" * [") or len(line) < 7:
+        if not line.startswith((" * [x] ", " * [ ] ", " * [F] ", " * [R] ")):
             continue
-        status = line[4]
-        spec = line[7:].split(" (module: ", 1)[0]
-        if status == "x":
+        spec = line[7:].split(" (module: ", 1)[0].strip()
+        if not spec:
             continue
-        if status in {" ", "F", "R"}:
+        recognized_plan = True
+        if line[4] != "x":
             missing_paths.append(spec)
             missing_lines.append(line)
+
+    if stack.easyconfigs and not recognized_plan:
+        raise EbstackError(
+            "Could not recognize an EasyBuild dry-run plan\n"
+            + completed.stdout.rstrip()
+        )
 
     return tuple(missing_paths), tuple(missing_lines)
 

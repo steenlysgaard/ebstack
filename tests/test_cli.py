@@ -300,6 +300,26 @@ def test_fetch_sources_uses_pr_overlay_for_planning_and_fetching(
     assert "--fetch-all" in fetch and robot in fetch
 
 
+@pytest.mark.parametrize("output", ["", "Unexpected EasyBuild output\n", " * [x] "])
+def test_missing_reports_an_unrecognized_dry_run_plan(
+    monkeypatch, tmp_path, output
+) -> None:
+    config = write_config(tmp_path)
+    with config.open("a", encoding="utf-8") as handle:
+        handle.write(
+            "architectures: {demo: {cpu_vendor: amd, stack: cpu}}\n"
+            "layers: {common: {easyconfigs: [App-1.eb]}}\n"
+        )
+    monkeypatch.setenv("CPU_ARCH", "demo")
+    with patch("ebstack.easybuild.subprocess.run") as eb:
+        eb.return_value.returncode = 0
+        eb.return_value.stdout = output
+        result = CliRunner().invoke(app, ["--config", str(config), "missing"])
+
+    assert result.exit_code == 1
+    assert "Could not recognize an EasyBuild dry-run plan" in result.output
+
+
 def test_include_easyblocks_from_pr_options_are_materialized(tmp_path) -> None:
     config = StackConfig(
         path=tmp_path / "ebstack.yaml",
