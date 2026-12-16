@@ -43,6 +43,7 @@ def fetch_command(
         *stack.options,
         *stack.cuda_options,
         *stack.cli_easybuild_options,
+        *stack.robot_options,
         "--fetch-all",
     ]
 

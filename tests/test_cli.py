@@ -274,6 +274,32 @@ def test_robot_options_prepend_pr_overlays_with_trailing_colon(
     assert build_robot_options((overlay,)) == ["--robot=" + str(overlay) + ":"]
 
 
+def test_fetch_sources_uses_pr_overlay_for_planning_and_fetching(
+    monkeypatch, tmp_path
+) -> None:
+    config = write_config(tmp_path)
+    with config.open("a", encoding="utf-8") as handle:
+        handle.write(
+            "architectures: {demo: {cpu_vendor: amd, stack: cpu}}\n"
+            "layers: {common: {easyconfigs: [App-1.eb], options: [--from-pr=42]}}\n"
+        )
+    monkeypatch.setenv("CPU_ARCH", "demo")
+    overlay = tmp_path / "overlay"
+    with (
+        patch("ebstack.cli.materialize_easyconfigs_prs", return_value=(overlay,)),
+        patch("ebstack.easybuild.subprocess.run") as eb,
+    ):
+        eb.return_value.returncode = 0
+        eb.return_value.stdout = " * [ ] /repo/App-1.eb (module: App/1)\n"
+        result = CliRunner().invoke(app, ["--config", str(config), "fetch-sources"])
+
+    assert result.exit_code == 0, result.output
+    dry_run, fetch = [call.args[0] for call in eb.call_args_list]
+    robot = f"--robot={overlay}:"
+    assert "--dry-run" in dry_run and robot in dry_run
+    assert "--fetch-all" in fetch and robot in fetch
+
+
 def test_include_easyblocks_from_pr_options_are_materialized(tmp_path) -> None:
     config = StackConfig(
         path=tmp_path / "ebstack.yaml",
