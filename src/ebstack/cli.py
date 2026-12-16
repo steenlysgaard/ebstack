@@ -265,20 +265,14 @@ def resolve_for_command(
 
     if materialize_prs and stack.easyconfig_prs:
         repo_url = os.environ.get("EASYCONFIGS_REPO_URL", DEFAULT_REPO_URL)
-        err_console.print(
-            f"Checking out EasyBuild easyconfig PRs: {', '.join(stack.easyconfig_prs)}"
-        )
         robot_overlays = materialize_easyconfigs_prs(
-            stack.easyconfig_prs, repo_url=repo_url
+            stack.easyconfig_prs, repo_url=repo_url, report=err_console.print
         )
 
     if materialize_prs and stack.easyblock_prs:
         repo_url = os.environ.get("EASYBLOCKS_REPO_URL", DEFAULT_EASYBLOCKS_REPO_URL)
-        err_console.print(
-            f"Checking out EasyBuild easyblock PRs: {', '.join(stack.easyblock_prs)}"
-        )
         easyblock_overlays = materialize_easyblocks_prs(
-            stack.easyblock_prs, repo_url=repo_url
+            stack.easyblock_prs, repo_url=repo_url, report=err_console.print
         )
 
     if robot_overlays or easyblock_overlays:

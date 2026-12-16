@@ -578,6 +578,9 @@ files under a cache directory, and replaces the PR option with local
 `--include-easyblocks=<paths>` options. This avoids each EasyBuild build job
 checking out the easyblocks PR from GitHub itself.
 
+Later invocations reuse a completed PR overlay and report when it was cached.
+Cache hits work offline.
+
 PR overlays are passed to EasyBuild with a trailing colon, for example
 `--robot=<overlay>:`. In EasyBuild, that means the overlay is prepended while the
 existing robot search path, including `EASYBUILD_ROBOT_PATHS`, is still used

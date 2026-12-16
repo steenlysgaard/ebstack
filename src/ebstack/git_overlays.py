@@ -1,8 +1,13 @@
 from __future__ import annotations
 
-import shutil
+import os
 import subprocess
+from collections.abc import Callable
+from contextlib import ExitStack
+from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from platformdirs import user_cache_dir
 
@@ -14,30 +19,36 @@ def cache_root() -> Path:
 
 
 def materialize_easyconfigs_prs(
-    prs: tuple[str, ...], *, repo_url: str, cache_dir: Path | None = None
+    prs: tuple[str, ...],
+    *,
+    repo_url: str,
+    cache_dir: Path | None = None,
+    report: Callable[[str], None] | None = None,
 ) -> tuple[Path, ...]:
     return materialize_prs(
         prs,
         repo_url=repo_url,
         repo_name="easybuild-easyconfigs",
-        overlays_name="overlays",
-        changed_root="easybuild/easyconfigs",
-        returned_root="easybuild/easyconfigs",
+        overlay_subdir="easybuild/easyconfigs",
         cache_dir=cache_dir,
+        report=report,
     )
 
 
 def materialize_easyblocks_prs(
-    prs: tuple[str, ...], *, repo_url: str, cache_dir: Path | None = None
+    prs: tuple[str, ...],
+    *,
+    repo_url: str,
+    cache_dir: Path | None = None,
+    report: Callable[[str], None] | None = None,
 ) -> tuple[Path, ...]:
     return materialize_prs(
         prs,
         repo_url=repo_url,
         repo_name="easybuild-easyblocks",
-        overlays_name="easyblock-overlays",
-        changed_root="easybuild/easyblocks",
-        returned_root="easybuild/easyblocks",
+        overlay_subdir="easybuild/easyblocks",
         cache_dir=cache_dir,
+        report=report,
     )
 
 
@@ -46,65 +57,93 @@ def materialize_prs(
     *,
     repo_url: str,
     repo_name: str,
-    overlays_name: str,
-    changed_root: str,
-    returned_root: str,
+    overlay_subdir: str,
     cache_dir: Path | None = None,
+    report: Callable[[str], None] | None = None,
 ) -> tuple[Path, ...]:
-    root = cache_dir or cache_root()
-    repo_dir = root / repo_name
-    overlays_dir = root / overlays_name
-    overlays_dir.mkdir(parents=True, exist_ok=True)
-
     if not prs:
         return ()
 
-    if not (repo_dir / ".git").is_dir():
-        run_git(
-            ["clone", "--filter=blob:none", "--no-checkout", repo_url, str(repo_dir)]
-        )
+    root = cache_dir or cache_root()
+    remote_key = sha256(repo_url.encode()).hexdigest()
+    overlays_dir = root / "pr-overlays" / repo_name / remote_key
+    overlays_dir.mkdir(parents=True, exist_ok=True)
 
     overlays: list[Path] = []
-    run_git(
-        ["-C", str(repo_dir), "fetch", "origin", "+develop:refs/remotes/origin/develop"]
-    )
+    repo_dir: Path | None = None
+    with ExitStack() as temporary:
+        for pr in prs:
+            overlay = overlays_dir / f"pr-{pr}"
+            overlay_root = overlay / overlay_subdir
+            if overlay_root.is_dir():
+                if report is not None:
+                    cached_at = datetime.fromtimestamp(overlay.stat().st_mtime, tz=UTC)
+                    timestamp = cached_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+                    report(f"Using cached {repo_name} PR #{pr} from {timestamp}")
+            else:
+                if repo_dir is None:
+                    checkout = temporary.enter_context(
+                        TemporaryDirectory(dir=overlays_dir)
+                    )
+                    repo_dir = Path(checkout) / "repo"
+                    run_git(
+                        [
+                            "clone",
+                            "--filter=blob:none",
+                            "--no-checkout",
+                            "--single-branch",
+                            "--branch",
+                            "develop",
+                            "--no-tags",
+                            repo_url,
+                            str(repo_dir),
+                        ]
+                    )
+                if report is not None:
+                    report(f"Checking out {repo_name} PR #{pr}")
+                publish_overlay(repo_dir, pr, overlay, overlay_subdir)
+            overlays.append(overlay_root)
 
-    for pr in prs:
-        pr_ref = f"refs/pr/{pr}"
-        overlay = overlays_dir / f"pr-{pr}"
-        overlay_root = overlay / returned_root
+    return tuple(overlays)
 
-        run_git(["-C", str(repo_dir), "fetch", "origin", f"+pull/{pr}/head:{pr_ref}"])
-        if overlay.exists():
-            shutil.rmtree(overlay)
-        overlay_root.mkdir(parents=True, exist_ok=True)
 
-        changed = git_stdout(
-            [
-                "-C",
-                str(repo_dir),
-                "diff",
-                "--name-only",
-                "--diff-filter=AMCR",
-                f"origin/develop...{pr_ref}",
-                "--",
-                changed_root,
-            ]
-        ).splitlines()
-        if not changed:
-            raise EbstackError(f"PR #{pr} does not change files under {changed_root}")
+def publish_overlay(
+    repo_dir: Path, pr: str, overlay: Path, overlay_subdir: str
+) -> None:
+    pr_ref = f"refs/pr/{pr}"
+    run_git(["-C", str(repo_dir), "fetch", "origin", f"+pull/{pr}/head:{pr_ref}"])
+    changed = git_stdout(
+        [
+            "-C",
+            str(repo_dir),
+            "diff",
+            "--name-only",
+            "--diff-filter=AMCR",
+            f"origin/develop...{pr_ref}",
+            "--",
+            overlay_subdir,
+        ]
+    ).splitlines()
+    if not changed:
+        raise EbstackError(f"PR #{pr} does not change files under {overlay_subdir}")
 
+    with TemporaryDirectory(dir=overlay.parent) as directory:
+        staged = Path(directory) / overlay.name
         for changed_file in changed:
-            target = overlay / changed_file
+            target = staged / changed_file
             target.parent.mkdir(parents=True, exist_ok=True)
             content = git_stdout(
                 ["-C", str(repo_dir), "show", f"{pr_ref}:{changed_file}"]
             )
             target.write_text(content, encoding="utf-8")
 
-        overlays.append(overlay_root)
-
-    return tuple(overlays)
+        os.utime(staged)
+        try:
+            staged.rename(overlay)
+        except OSError:
+            # Another invocation may have published the same overlay first.
+            if not (overlay / overlay_subdir).is_dir():
+                raise
 
 
 def run_git(args: list[str]) -> None:
